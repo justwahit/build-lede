@@ -1,0 +1,139 @@
+name: Build Redmi AC2100 firmware
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redmi-ac2100-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build Xiaomi Redmi Router AC2100
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out build configuration
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler \
+            fastjar file flex g++-multilib gawk gcc-multilib gettext genisoimage \
+            git gperf help2man intltool jq libc6-dev-i386 libelf-dev libfuse-dev \
+            libglib2.0-dev libgmp-dev libltdl-dev libmpc-dev libmpfr-dev \
+            libncurses-dev libnsl-dev libpython3-dev libreadline-dev libssl-dev \
+            libtool llvm ninja-build p7zip-full patch pkgconf python3 python3-dev \
+            python3-pyelftools python3-setuptools qemu-utils rsync scons \
+            squashfs-tools subversion swig texinfo uglifyjs unzip wget xmlto xxd \
+            xz-utils zlib1g-dev zstd
+
+      - name: Check out upstream LEDE
+        id: source
+        run: |
+          git clone --branch master https://github.com/coolsnowwolf/lede.git lede
+          revision="$(git -C lede rev-parse HEAD)"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "Building upstream revision \`$revision\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update and install feeds
+        working-directory: lede
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Cache downloaded source archives
+        uses: actions/cache@v6
+        with:
+          path: lede/dl
+          key: lede-redmi-ac2100-${{ steps.source.outputs.revision }}
+          restore-keys: lede-redmi-ac2100-
+
+      - name: Configure the Redmi AC2100 profile
+        working-directory: lede
+        run: |
+          cp ../config/redmi-ac2100.config .config
+          make defconfig
+          grep -Fx 'CONFIG_TARGET_ramips=y' .config
+          grep -Fx 'CONFIG_TARGET_ramips_mt7621=y' .config
+          grep -Fx 'CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_xiaomi_redmi-router-ac2100=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-light=y' .config
+          selected_devices="$(sed -n 's/^CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_\(.*\)=y$/\1/p' .config)"
+          test "$selected_devices" = xiaomi_redmi-router-ac2100
+
+      - name: Download build sources
+        working-directory: lede
+        run: |
+          make -j"$(nproc)" download || make -j1 V=s download
+
+      - name: Build firmware
+        working-directory: lede
+        run: |
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Verify and stage firmware images
+        env:
+          UPSTREAM_REVISION: ${{ steps.source.outputs.revision }}
+        run: |
+          set -euo pipefail
+          image_dir="lede/bin/targets/ramips/mt7621"
+          profile="xiaomi_redmi-router-ac2100"
+          artifact_dir="$GITHUB_WORKSPACE/firmware"
+
+          test -s "$image_dir/profiles.json"
+          image_list="$(jq -er --arg profile "$profile" \
+            '.profiles[$profile].images[].name' "$image_dir/profiles.json")"
+          if [[ -z "$image_list" ]]; then
+            echo "::error::No images were listed for $profile"
+            exit 1
+          fi
+          mapfile -t images <<< "$image_list"
+
+          mkdir -p "$artifact_dir"
+          for image in "${images[@]}"; do
+            if [[ "$image" == */* || "$image" == "." || "$image" == ".." ]]; then
+              echo "::error::Unexpected image path in profiles.json: $image"
+              exit 1
+            fi
+            test -s "$image_dir/$image"
+            cp "$image_dir/$image" "$artifact_dir/"
+          done
+
+          for metadata in config.buildinfo feeds.buildinfo version.buildinfo profiles.json; do
+            test -s "$image_dir/$metadata"
+            cp "$image_dir/$metadata" "$artifact_dir/"
+          done
+
+          printf '%s\n' "$UPSTREAM_REVISION" > "$artifact_dir/upstream-revision.txt"
+          printf '%s\n' "${images[@]}" > "$artifact_dir/device-images.txt"
+          (
+            cd "$artifact_dir"
+            sha256sum "${images[@]}" > sha256sums.txt
+          )
+
+          {
+            echo "### Redmi AC2100 firmware"
+            echo "- Upstream revision: \`$UPSTREAM_REVISION\`"
+            echo "- Device profile: \`$profile\`"
+            echo "- Images:"
+            printf '  - `%s`\n' "${images[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: redmi-ac2100-${{ github.run_number }}-${{ github.run_attempt }}
+          path: firmware/
+          if-no-files-found: error
