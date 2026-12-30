@@ -1,0 +1,28 @@
+diff --git a/target/linux/ramips/files/drivers/net/ethernet/mt7621-vendor/mtk_eth_soc.c b/target/linux/ramips/files/drivers/net/ethernet/mt7621-vendor/mtk_eth_soc.c
+--- a/target/linux/ramips/files/drivers/net/ethernet/mt7621-vendor/mtk_eth_soc.c
++++ b/target/linux/ramips/files/drivers/net/ethernet/mt7621-vendor/mtk_eth_soc.c
+@@ -366,6 +366,6 @@ static int mtk_phy_connect_node(struct mtk_eth *eth, struct mtk_mac *mac,
+ 	phy_interface_t phy_mode;
+ 
+-	if (of_get_phy_mode(phy_node, &phy_mode)) {
++	if (of_get_phy_mode(mac->of_node, &phy_mode)) {
+ 		dev_err(eth->dev, "incorrect phy-mode %d\n", phy_mode);
+ 		return -EINVAL;
+ 	}
+@@ -402,6 +402,6 @@ static int mtk_phy_link_connect_node(struct mtk_eth *eth, struct mtk_mac *mac,
+ 	phy_interface_t phy_mode;
+ 
+-	if (of_get_phy_mode(phy_node, &phy_mode)) {
++	if (of_get_phy_mode(mac->of_node, &phy_mode)) {
+ 		dev_err(eth->dev, "incorrect phy-mode %d\n", phy_mode);
+ 		return -EINVAL;
+ 	}
+@@ -435,7 +435,7 @@ static int mtk_phy_connect(struct net_device *dev)
+ 	if (!np)
+ 		return -ENODEV;
+ 
+-	if (of_get_phy_mode(np, &mac->phymode))
++	if (of_get_phy_mode(mac->of_node, &mac->phymode))
+ 		goto err_phy;
+ 
+ 	/* couple phydev to net_device */

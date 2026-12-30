@@ -5,6 +5,11 @@ latest `master` branch of [coolsnowwolf/lede](https://github.com/coolsnowwolf/le
 It targets only `ramips/mt7621` device profile
 `xiaomi_redmi-router-ac2100`.
 
+The build applies a small MT7621 Ethernet-driver fix so PHY mode is read from
+the MAC device-tree node, where `phy-mode` is defined. The patch is checked
+against the upstream source before it is applied; if upstream changes the
+driver, the build fails rather than silently publishing an unpatched image.
+
 ## Build
 
 In GitHub, open **Actions**, select **Build Redmi AC2100 firmware**, and choose
