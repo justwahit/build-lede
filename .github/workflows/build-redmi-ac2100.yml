@@ -48,13 +48,6 @@ jobs:
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           echo "Building upstream revision \`$revision\`." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Fix MT7621 PHY mode lookup
-        working-directory: lede
-        run: |
-          patch_file="$GITHUB_WORKSPACE/patches/redmi-ac2100-phy-mode.patch"
-          git apply --check "$patch_file"
-          git apply "$patch_file"
-
       - name: Update and install feeds
         working-directory: lede
         run: |
