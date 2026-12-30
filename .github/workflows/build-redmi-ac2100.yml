@@ -68,6 +68,7 @@ jobs:
           make defconfig
           grep -Fx 'CONFIG_TARGET_ramips=y' .config
           grep -Fx 'CONFIG_TARGET_ramips_mt7621=y' .config
+          grep -Fx 'CONFIG_TARGET_MULTI_PROFILE=y' .config
           grep -Fx 'CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_xiaomi_redmi-router-ac2100=y' .config
           grep -Fx 'CONFIG_PACKAGE_luci-light=y' .config
           selected_devices="$(sed -n 's/^CONFIG_TARGET_DEVICE_ramips_mt7621_DEVICE_\(.*\)=y$/\1/p' .config)"
