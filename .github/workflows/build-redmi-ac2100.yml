@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: redmi-ac2100-${{ github.ref }}
@@ -132,9 +132,14 @@ jobs:
             printf '  - `%s`\n' "${images[@]}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload firmware artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: redmi-ac2100-${{ github.run_number }}-${{ github.run_attempt }}
-          path: firmware/
-          if-no-files-found: error
+      - name: Publish firmware release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REVISION: ${{ steps.source.outputs.revision }}
+        run: |
+          tag="redmi-ac2100-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" firmware/* \
+            --title "Redmi AC2100 build ${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
+            --notes "Automated prerelease for upstream revision ${UPSTREAM_REVISION}." \
+            --target "$GITHUB_SHA" \
+            --prerelease
